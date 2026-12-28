@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+out/
+out_val/
+runs/
+validation/
+val/
+*.pth

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speckless image restoration</title>
+<meta name="description" content="Try a neural network that cleans up small, noisy photos and doubles their size. It runs in your browser.">
+<meta property="og:title" content="Speckless image restoration">
+<meta property="og:description" content="Try a neural network that cleans up small, noisy photos and doubles their size.">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+</head><body>
+<main>
+<section class="try" id="try" aria-label="Try the model">
+ <div class="stage" id="stage">
+  <canvas id="before" role="img" aria-label="Noisy photo"></canvas><canvas id="after" role="img" aria-label="Restored photo" hidden></canvas>
+  <div id="bar" role="slider" tabindex="0" aria-label="Compare noisy and restored" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden></div>
+  <span id="tl">Noisy</span><span id="tr" hidden>Restored</span>
+  <div id="load" role="status">Loading the model</div>
+ </div>
+ <div class="panel">
+  <nav><b>Speckless</b><a href="#different">What’s different</a><a href="#results">Results</a><a href="#how">How it works</a><a href="https://github.com/DHR2206/Pixel_Alchemists_PS01">Code</a></nav>
+  <div><h1>Restores small, noisy photos at twice the size</h1>
+  <p class="lead">Pick a photo. This page shrinks it, adds noise, and lets our neural network repair it. Everything runs on your device, so your photos are not uploaded.</p></div>
+  <div><div class="strip" id="strip"><label>Use your photo<input type="file" id="file" accept="image/*"></label></div>
+  <div class="noise"><label for="noise">Noise</label><input type="range" id="noise" min="0.6" max="1.8" step="0.1" value="1"><output id="nv" for="noise">1.0x</output></div></div>
+  <div><table class="score"><caption>How close to the original photo, higher is better</caption>
+  <thead><tr><td></td><td>PSNR</td><td>SSIM</td></tr></thead>
+  <tbody><tr><th scope="row">Ordinary enlarging</th><td id="bp">–</td><td id="bs">–</td></tr>
+  <tr class="us"><th scope="row">Our model</th><td id="op">–</td><td id="os">–</td></tr></tbody></table>
+  <div class="under"><label><input type="checkbox" id="truth" disabled>Show the original on the right</label><span id="msg" role="status"></span></div></div>
+ </div>
+</section>
+
+<section class="band versus" id="different">
+ <header><h2>Closer to the original than <span style="white-space:nowrap">Real-ESRGAN</span>, at under a quarter of its size</h2>
+ <p><a href="https://github.com/xinntao/Real-ESRGAN">Real-ESRGAN</a> is a popular upscaler trained on randomly generated damage, so it can handle many kinds. We measured this damage first and trained only for it. On the same 256 held-out photos, ours came closer to the original on 255.</p></header>
+ <div class="four">
+  <figure><img src="figures/rocket-noisy.png" width="180" height="180" alt="Noisy close-up of a rocket on its launch pad"><figcaption>Noisy</figcaption></figure>
+  <figure><img src="figures/rocket-realesrgan.png" width="180" height="180" alt="Real-ESRGAN result, with speckle left on the bright rocket body"><figcaption>Real-ESRGAN leaves speckle on the bright rocket</figcaption></figure>
+  <figure><img src="figures/rocket-ours.png" width="180" height="180" alt="Our result, with a clean rocket body"><figcaption>Ours expects more noise where it is bright</figcaption></figure>
+  <figure><img src="figures/rocket-original.png" width="180" height="180" alt="Original close-up"><figcaption>Original</figcaption></figure>
+ </div>
+ <div class="facts"><table class="score"><thead><tr><td></td><td>PSNR</td><td>SSIM</td><td>LPIPS</td><td>Parameters</td></tr></thead><tbody>
+  <tr><th scope="row">Real-ESRGAN</th><td>25.06 dB</td><td>0.678</td><td>0.269</td><td>16.7M</td></tr>
+  <tr class="us"><th scope="row">Our model</th><td>28.57 dB</td><td>0.787</td><td>0.256</td><td>3.7M</td></tr></tbody></table>
+ <p>Higher PSNR and SSIM are better. Lower LPIPS is better. Real-ESRGAN suits a wider range of photos and can look sharper, because it fills in likely detail. For inspection, what was really there matters more.</p></div>
+</section>
+
+<section class="band results" id="results">
+ <header><h2>It beat ordinary enlarging on all 256 held-out photos, but not by the same amount</h2>
+ <p>Each bar is one validation photo the model never trained on. Its height is the PSNR gained over ordinary (bilinear) enlarging. On average the score rose from 24.75 to 28.57 dB.</p></header>
+ <svg id="chart" role="img" aria-label="Bar chart of the gain on 256 photos, from 0.01 to 17.3 dB, with a median of 2.9 dB"></svg>
+ <p id="pick">Point at a bar to see its score.</p>
+</section>
+
+<section class="band how" id="how">
+ <h2>Measure the damage first, then undo it</h2>
+ <div>
+  <article><figure><svg id="kernel" role="img" aria-label="The measured 6 by 6 shrinking kernel. Four centre cells carry most of the weight."></svg></figure>
+   <h3>Find how the photo was shrunk</h3><p>We were not told how the images were damaged. The noise averages out to zero, so comparing noisy and clean pairs reveals the weights used to shrink them. The four dark centre cells do most of the work, and the yellow ones subtract slightly.</p></article>
+  <article><figure><svg id="law" role="img" aria-label="Noise variance rises with brightness. Measured points lie close to the fitted curve."></svg></figure>
+   <h3>Find how the noise behaves</h3><p>Bright areas are noisier than dark ones. The curve is what we measured from training photos. The dots come from 100 validation photos, and they follow it closely.</p></article>
+  <article><h3>Even out the noise, then repair</h3><p>A formula built from that curve makes the noise equally strong everywhere, so the network has one problem to solve. Twenty small processing blocks then clean the photo and double its size. The network has 3.74 million parameters.</p></article>
+  <article><h3>Check the answer</h3><p>The repaired photo is shrunk again with the measured weights and compared with the noisy input. A final layer corrects what does not match.</p></article>
+ </div>
+</section>
+
+<section class="band weak">
+ <div><h2>Fine texture is still hard</h2><p>Grass, leaves and rock look too much like noise, so the model smooths them. It gained under 0.5 dB on 19 of the 256 photos.</p>
+ <p>It is built for this one kind of damage, works in greyscale, and has not been tested on real chip images.</p></div>
+ <div><figure><img src="figures/grass-noisy.png" width="200" height="200" alt="Noisy close-up of grass"><figcaption>Noisy</figcaption></figure>
+ <figure><img src="figures/grass-restored.png" width="200" height="200" alt="Restored close-up, blades softened together"><figcaption>Restored</figcaption></figure>
+ <figure><img src="figures/grass-original.png" width="200" height="200" alt="Original close-up with sharp blades"><figcaption>Original</figcaption></figure></div>
+</section>
+</main>
+<footer class="band"><div>
+ <div><p>Built by team Pixel Alchemists for the KLA challenge at the SEMICON India Hackathon 2026.</p><p>Sample photos are CC0 or public domain, from <a href="https://scikit-image.org/docs/stable/api/skimage.data.html">scikit-image</a>.</p></div>
+ <div><a href="https://github.com/DHR2206/Pixel_Alchemists_PS01">Code and write-up</a><a href="demo.mp4">Demo video</a></div>
+ <div><a href="https://github.com/DHR2206">DHR2206</a><a href="https://github.com/AryanKanani">AryanKanani</a></div>
+</div></footer>
+<script type="module" src="demo.js"></script>
+</body></html>
