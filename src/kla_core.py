@@ -605,7 +605,13 @@ def load_any(path):
     im = Image.open(path)
     a = np.asarray(im)
     if a.ndim == 3:
-        a = a.mean(-1)
+        # colour -> grey, dropping alpha. Scale by the integer maximum FIRST:
+        # averaging turns the array into float64, and the dtype checks below
+        # would then skip the /255 and the output would clip to solid white.
+        top = np.iinfo(a.dtype).max if np.issubdtype(a.dtype, np.integer) else 1
+        n = a.shape[-1]
+        a = a[..., :n - 1 if n in (2, 4) else n].mean(-1).astype(np.float32) / top
+        return a, dict(kind="img", dtype=str(a.dtype), max=top)
     info = dict(kind="img", dtype=str(a.dtype))
     if a.dtype == np.uint8:
         a = a.astype(np.float32) / 255.0
